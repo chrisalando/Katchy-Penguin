@@ -1,0 +1,468 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=no">
+    <title>Katchy Penguin</title>
+    <!-- PWA Manifest Link -->
+    <link rel="manifest" href="manifest.json">
+    <!-- PWA Meta Tags -->
+    <meta name="theme-color" content="#87CEEB"/>
+    <meta name="apple-mobile-web-app-capable" content="yes">
+    <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+    <meta name="apple-mobile-web-app-title" content="Katchy Penguin">
+    <link rel="apple-touch-icon" href="icon-192x192.png">
+
+    <script src="https://cdn.tailwindcss.com"></script>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/tone/14.7.77/Tone.js"></script>
+    <style>
+        @import url('https://fonts.googleapis.com/css2?family=Fredoka+One&display=swap');
+        :root {
+            --penguin-width: 10vmin;
+            --penguin-height: 13.3vmin;
+            --fish-width: 7.5vmin;
+            --fish-height: 5vmin;
+            --font-large: 4vmin;
+            --font-medium: 2.5vmin;
+            --font-small: 1.5vmin;
+        }
+        html, body {
+            font-family: 'Fredoka One', cursive;
+            margin: 0;
+            padding: 0;
+            height: 100%;
+            width: 100%;
+            overflow: hidden;
+            background-color: #000; /* Black background for app-like feel */
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            touch-action: none;
+        }
+        #game-wrapper {
+            width: 100%;
+            height: 100%;
+            display: flex;
+            justify-content: center;
+            align-items: center;
+        }
+        #game-container {
+            position: relative;
+            width: 100vw;
+            height: 56.25vw; /* 16:9 Aspect Ratio */
+            max-height: 100vh;
+            max-width: 177.78vh; /* 16:9 Aspect Ratio */
+            overflow: hidden;
+            background: #87CEEB;
+            cursor: grab;
+        }
+        #game-container:active {
+            cursor: grabbing;
+        }
+        #sky {
+            position: absolute; width: 100%; height: 65%; top: 0; left: 0; background: #87CEEB;
+        }
+        #ocean {
+            position: absolute; width: 100%; height: 15%; top: 60%; left: 0; background: #00BFFF; overflow: hidden;
+        }
+        .wave {
+            position: absolute; bottom: 0; left: 0; width: 200%; height: 100px;
+            background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 800 100' preserveAspectRatio='none'%3E%3Cpath d='M-200,50 C-100,150 100,-50 200,50 S 400,150 500,50 S 700,-50 800,50 S 1000,150 1100,50 V100 H-200 Z' fill='%2300BFFF'/%3E%3C/svg%3E");
+            animation: wave 7s cubic-bezier(0.36, 0.45, 0.63, 0.53) infinite;
+            transform: translate3d(0, 0, 0);
+        }
+        .wave:nth-of-type(2) {
+            bottom: 5px; animation: wave 7s cubic-bezier(0.36, 0.45, 0.63, 0.53) -0.125s infinite, swell 7s ease -1.25s infinite; opacity: 0.8;
+        }
+        @keyframes wave { 0% { margin-left: 0; } 100% { margin-left: -100%; } }
+        @keyframes swell { 0%, 100% { transform: translate3d(0,-15px,0); } 50% { transform: translate3d(0,5px,0); } }
+        #beach {
+            position: absolute; width: 100%; height: 35%; bottom: 0; left: 0; background: #FADDAA;
+        }
+        #malando {
+            position: absolute;
+            width: var(--penguin-width);
+            height: var(--penguin-height);
+            background: radial-gradient(ellipse at center, #4a6a8a 0%, #2c3e50 100%);
+            border-radius: 50% 50% 45% 45% / 60% 60% 40% 40%;
+            transition: left 0.1s linear;
+            z-index: 10;
+            transform: translateX(-50%);
+        }
+        #malando.dancing { animation: dance 0.8s infinite ease-in-out; }
+        #malando::before {
+            content: ''; position: absolute; top: 15%; left: 15%; width: 70%; height: 75%;
+            background-color: white; border-radius: 50% / 50%;
+        }
+        #malando .eye {
+            content: ''; position: absolute; top: 25%; width: 20%; height: 22%;
+            background-color: white; border-radius: 50%; border: 1px solid #bdc3c7;
+        }
+        #malando .eye.left { left: 15%; } #malando .eye.right { right: 15%; }
+        #malando .eye .pupil {
+            position: absolute; top: 50%; left: 50%; transform: translate(-50%, -50%);
+            width: 50%; height: 33%; background-color: black; border-radius: 50%;
+            transition: transform 0.1s linear;
+        }
+        #malando .beak {
+            position: absolute; top: 45%; left: 50%; transform: translateX(-50%);
+            width: 0; height: 0; border-left: 1.7vmin solid transparent;
+            border-right: 1.7vmin solid transparent; border-top: 2.5vmin solid #f39c12;
+            border-radius: 2px;
+        }
+        .flipper {
+            position: absolute; width: 25%; height: 50%; background: #2c3e50;
+            border-radius: 50% 50% 50% 50% / 60% 60% 40% 40%;
+            top: 40%; z-index: -1; transform-origin: top center;
+        }
+        .flipper.left { left: -13%; transform: rotate(-20deg); }
+        .flipper.right { right: -13%; transform: rotate(20deg); }
+        #malando.dancing .flipper.left { animation: flap-left 0.4s infinite ease-in-out; }
+        #malando.dancing .flipper.right { animation: flap-right 0.4s infinite ease-in-out; }
+        .foot {
+            position: absolute; width: 33%; height: 12%; background-color: #f39c12;
+            border-radius: 50% / 100% 100% 0 0; bottom: -2%; z-index: -1;
+        }
+        .foot.left { left: 16%; transform: rotate(-15deg); }
+        .foot.right { right: 16%; transform: rotate(15deg); }
+        .fish {
+            position: absolute; width: var(--fish-width); height: var(--fish-height);
+            transform-origin: center; z-index: 5;
+        }
+        .fish svg { width: 100%; height: 100%; }
+        #ui-layer {
+            position: absolute; top: 0; left: 0; width: 100%; height: 100%;
+            display: flex; flex-direction: column; justify-content: space-between;
+            align-items: center; pointer-events: none; color: white;
+            text-shadow: 2px 2px 4px rgba(0,0,0,0.5);
+        }
+        #stats-container {
+            display: flex; justify-content: space-between; width: 100%;
+            padding: 2vmin; font-size: var(--font-large);
+        }
+        #message-box {
+            font-size: var(--font-large); text-align: center;
+            animation: fadeIn 0.5s ease-in-out; pointer-events: all; padding: 2vmin;
+        }
+        #message-box button {
+             background-color: #f39c12; border: none; padding: 2vmin 4vmin;
+             border-radius: 3vmin; font-size: var(--font-medium); margin-top: 2vmin;
+             box-shadow: 0 0.8vmin 0 #e67e22; transition: all 0.1s ease-in-out;
+        }
+        #message-box button:active { transform: translateY(0.8vmin); box-shadow: 0 0 0 #e67e22; }
+        #copyright {
+            position: absolute; bottom: 1.5vmin; left: 1.5vmin; font-size: var(--font-small);
+            color: white; text-shadow: 1px 1px 2px rgba(0,0,0,0.7);
+            opacity: 0; z-index: 20;
+            animation: fadeInOut 10s ease-in-out forwards;
+        }
+        @keyframes fadeIn { from { opacity: 0; transform: scale(0.8); } to { opacity: 1; transform: scale(1); } }
+        @keyframes fadeInOut { 0%, 100% { opacity: 0; } 25%, 75% { opacity: 1; } }
+        @keyframes dance {
+            0%, 100% { transform: translateX(-50%) rotate(0deg) translateY(0); }
+            25% { transform: translateX(-50%) rotate(-10deg) translateY(-2vmin); }
+            75% { transform: translateX(-50%) rotate(10deg) translateY(-2vmin); }
+        }
+        @keyframes flap-left { 0%, 100% { transform: rotate(-20deg); } 50% { transform: rotate(-70deg); } }
+        @keyframes flap-right { 0%, 100% { transform: rotate(20deg); } 50% { transform: rotate(70deg); } }
+    </style>
+</head>
+<body>
+    <div id="game-wrapper">
+        <div id="game-container">
+            <div id="sky"></div>
+            <div id="ocean">
+                <div class="wave"></div>
+                <div class="wave"></div>
+            </div>
+            <div id="beach"></div>
+            <div id="copyright">© Globesolutely 2025</div>
+            <div id="malando">
+                <div class="flipper left"></div>
+                <div class="flipper right"></div>
+                <div class="eye left"><div class="pupil"></div></div>
+                <div class="eye right"><div class="pupil"></div></div>
+                <div class="beak"></div>
+                <div class="foot left"></div>
+                <div class="foot right"></div>
+            </div>
+            <div id="ui-layer">
+                <div id="stats-container">
+                    <div id="score-board">🐟 x 0</div>
+                    <div id="timer-board">⏰ 0</div>
+                </div>
+                <div id="message-box" style="display: none;"></div>
+            </div>
+        </div>
+    </div>
+
+    <!-- The core game logic remains the same -->
+    <script>
+        document.addEventListener('DOMContentLoaded', () => {
+            const gameContainer = document.getElementById('game-container');
+            const malando = document.getElementById('malando');
+            const pupils = document.querySelectorAll('#malando .pupil');
+            const scoreBoard = document.getElementById('score-board');
+            const timerBoard = document.getElementById('timer-board');
+            const messageBox = document.getElementById('message-box');
+
+            const GRAVITY = 0.0003;
+            const PLAYER_MOVE_SPEED = 0.15;
+            const FISH_FLIGHT_TIME = 90;
+            const LEVEL_1_TARGET_SCORE = 10;
+            const LEVEL_1_TIME_LIMIT = 90;
+            const LEVEL_2_TARGET_SCORE = 150;
+            const LEVEL_2_TIME_LIMIT = 60;
+            const LEVEL_1_SPAWN_INTERVALS = [120, 180, 300];
+            const LEVEL_2_SPAWN_INTERVAL = 15;
+
+            let gameState = 'menu';
+            let score = 0;
+            let level = 1;
+            let fish = [];
+            let spawnTimer = 0;
+            let playerTargetX = 0;
+            let playerCurrentX = 0;
+            let isDragging = false;
+            let timeLeft = 0;
+            let gameTimer = null;
+            let gameHeight = 0;
+            
+            const synth = new Tone.Synth().toDestination();
+            const catchSound = () => synth.triggerAttackRelease("C5", "8n", Tone.now());
+            const missSound = () => synth.triggerAttackRelease("C3", "8n", Tone.now());
+            const winSong = () => {
+                const now = Tone.now();
+                synth.triggerAttackRelease("C5", "16n", now + 0.1);
+                synth.triggerAttackRelease("E5", "16n", now + 0.2);
+                synth.triggerAttackRelease("G5", "16n", now + 0.3);
+                synth.triggerAttackRelease("C6", "8n", now + 0.4);
+                synth.triggerAttackRelease("G5", "16n", now + 0.6);
+                synth.triggerAttackRelease("C6", "8n", now + 0.7);
+            };
+            const gameOverSound = () => {
+                const now = Tone.now();
+                synth.triggerAttackRelease("G3", "8n", now);
+                synth.triggerAttackRelease("E3", "8n", now + 0.2);
+                synth.triggerAttackRelease("C3", "8n", now + 0.4);
+            };
+
+            class Fish {
+                constructor() {
+                    this.element = document.createElement('div');
+                    this.element.className = 'fish';
+                    this.element.innerHTML = `
+                        <svg viewBox="0 0 100 60" preserveAspectRatio="xMidYMid meet">
+                            <g>
+                                <path d="M 0 30 C 20 10, 20 50, 0 30 Z" fill="#f1c40f"/>
+                                <path d="M 15 30 C 80 -20, 80 80, 15 30 Z" fill="#3498db"/>
+                                <circle cx="75" cy="25" r="5" fill="black"/>
+                            </g>
+                        </svg>`;
+                    gameContainer.appendChild(this.element);
+                    const gameRect = gameContainer.getBoundingClientRect();
+                    const fishWidth = this.element.offsetWidth;
+                    this.startX = Math.random() < 0.5 ? -fishWidth : gameRect.width + fishWidth;
+                    this.startY = gameRect.height * 0.65;
+                    this.x = this.startX;
+                    this.y = this.startY;
+                    const beachBounds = { min: gameRect.width * 0.1, max: gameRect.width * 0.9 };
+                    this.targetX = beachBounds.min + Math.random() * (beachBounds.max - beachBounds.min);
+                    const groundLevel = gameRect.height * 0.75;
+                    this.vx = (this.targetX - this.startX) / FISH_FLIGHT_TIME;
+                    const scaledGravity = GRAVITY * gameHeight;
+                    this.vy = ((groundLevel - this.startY) - 0.5 * scaledGravity * (FISH_FLIGHT_TIME * FISH_FLIGHT_TIME)) / FISH_FLIGHT_TIME;
+                    this.rotation = 0;
+                }
+                update() {
+                    const scaledGravity = GRAVITY * gameHeight;
+                    this.vy += scaledGravity;
+                    this.x += this.vx;
+                    this.y += this.vy;
+                    this.rotation = Math.atan2(this.vy, this.vx) * 180 / Math.PI;
+                    this.element.style.left = `${this.x}px`;
+                    this.element.style.top = `${this.y}px`;
+                    this.element.style.transform = `rotate(${this.rotation}deg)`;
+                }
+                isOutOfBounds() { return this.y > gameContainer.getBoundingClientRect().height * 0.8; }
+                destroy() { if (this.element.parentNode) this.element.parentNode.removeChild(this.element); }
+            }
+
+            function updateScore() { scoreBoard.textContent = `🐟 x ${score}`; }
+            function updateTimerDisplay() { timerBoard.textContent = `⏰ ${timeLeft}`; }
+
+            function showMessage(html, showButton = false, buttonText = 'Play', onButtonClick = null) {
+                messageBox.innerHTML = html;
+                if (showButton) {
+                    const button = document.createElement('button');
+                    button.textContent = buttonText;
+                    button.onclick = () => { Tone.start().then(onButtonClick); };
+                    messageBox.appendChild(button);
+                }
+                messageBox.style.display = 'block';
+            }
+
+            function hideMessage() { messageBox.style.display = 'none'; }
+            function stopGameTimer() { clearInterval(gameTimer); gameTimer = null; }
+
+            function handleGameOver() {
+                stopGameTimer();
+                gameState = 'gameOver';
+                gameOverSound();
+                if (level === 1) {
+                    showMessage(`<h2>Time's Up!</h2><p>You didn't catch 10 fish in time.</p>`, true, 'Try Again', startLevel1);
+                } else {
+                    let endMessage = `<h2>Time's Up!</h2><p>You caught ${score} fish!</p>`;
+                    if (score >= LEVEL_2_TARGET_SCORE) endMessage += `<p>Amazing! You reached the goal!</p>`;
+                    showMessage(endMessage, true, 'Play Again', startLevel1);
+                }
+            }
+
+            function startGameTimer(duration) {
+                stopGameTimer();
+                timeLeft = duration;
+                updateTimerDisplay();
+                gameTimer = setInterval(() => {
+                    timeLeft--;
+                    updateTimerDisplay();
+                    if (timeLeft <= 0) handleGameOver();
+                }, 1000);
+            }
+
+            function resetSpawnTimer() {
+                spawnTimer = (level === 1) 
+                    ? LEVEL_1_SPAWN_INTERVALS[Math.floor(Math.random() * LEVEL_1_SPAWN_INTERVALS.length)]
+                    : LEVEL_2_SPAWN_INTERVAL;
+            }
+
+            function startLevel1() {
+                hideMessage();
+                gameState = 'playing';
+                score = 0;
+                level = 1;
+                updateScore();
+                fish.forEach(f => f.destroy());
+                fish = [];
+                resetSpawnTimer();
+                startGameTimer(LEVEL_1_TIME_LIMIT);
+            }
+
+            function startLevel2() {
+                hideMessage();
+                malando.classList.remove('dancing');
+                gameState = 'playing';
+                level = 2;
+                resetSpawnTimer();
+                startGameTimer(LEVEL_2_TIME_LIMIT);
+            }
+            
+            function handleFishCaught(f) {
+                f.destroy();
+                score++;
+                updateScore();
+                catchSound();
+                
+                if (!malando.classList.contains('dancing')) {
+                    malando.style.transform = `translateX(-50%) scale(1.1)`;
+                    setTimeout(() => malando.style.transform = `translateX(-50%) scale(1)`, 200);
+                }
+
+                if (level === 1 && score >= LEVEL_1_TARGET_SCORE) {
+                    stopGameTimer();
+                    gameState = 'gameOver';
+                    winSong();
+                    malando.classList.add('dancing');
+                    showMessage(`<h2>Level 2!</h2><p>Catch ${LEVEL_2_TARGET_SCORE} fish in ${LEVEL_2_TIME_LIMIT} seconds!</p>`, true, 'Continue', startLevel2);
+                }
+            }
+
+            function gameLoop() {
+                if (gameState === 'playing') {
+                    const dx = playerTargetX - playerCurrentX;
+                    playerCurrentX += dx * PLAYER_MOVE_SPEED;
+                    const gameRect = gameContainer.getBoundingClientRect();
+                    const malandoWidth = malando.offsetWidth;
+                    playerCurrentX = Math.max(malandoWidth / 2, Math.min(gameRect.width - malandoWidth / 2, playerCurrentX));
+                    malando.style.left = `${playerCurrentX}px`;
+                    malando.style.bottom = `${gameRect.height * 0.25 - malando.offsetHeight / 2}px`;
+                    pupils.forEach(p => p.style.transform = `translate(${Math.sign(dx) * 2}px, -50%)`);
+
+                    spawnTimer--;
+                    if (spawnTimer <= 0) {
+                        fish.push(new Fish());
+                        resetSpawnTimer();
+                    }
+
+                    const malandoRect = malando.getBoundingClientRect();
+                    fish = fish.filter(f => {
+                        f.update();
+                        const fishRect = f.element.getBoundingClientRect();
+                        const isColliding = !(malandoRect.right < fishRect.left || malandoRect.left > fishRect.right || malandoRect.bottom < fishRect.top || malandoRect.top > fishRect.bottom);
+                        if (isColliding) {
+                            handleFishCaught(f);
+                            return false;
+                        }
+                        if (f.isOutOfBounds()) {
+                            f.destroy();
+                            if (level === 1) missSound();
+                            return false;
+                        }
+                        return true;
+                    });
+                }
+                requestAnimationFrame(gameLoop);
+            }
+
+            function handleMove(clientX) {
+                const gameRect = gameContainer.getBoundingClientRect();
+                playerTargetX = clientX - gameRect.left;
+            }
+
+            function setupEventListeners() {
+                gameContainer.addEventListener('mousedown', (e) => { isDragging = true; handleMove(e.clientX); });
+                gameContainer.addEventListener('touchstart', (e) => { isDragging = true; handleMove(e.touches[0].clientX); }, { passive: true });
+                gameContainer.addEventListener('mousemove', (e) => { if (isDragging) handleMove(e.clientX); });
+                gameContainer.addEventListener('touchmove', (e) => { if (isDragging) handleMove(e.touches[0].clientX); }, { passive: true });
+                window.addEventListener('mouseup', () => isDragging = false);
+                window.addEventListener('touchend', () => isDragging = false);
+            }
+            
+            function init() {
+                const gameRect = gameContainer.getBoundingClientRect();
+                gameHeight = gameRect.height;
+                playerCurrentX = gameRect.width / 2;
+                playerTargetX = gameRect.width / 2;
+                
+                showMessage('<h2>Help Malando Catch 10 fish</h2>', false);
+                setTimeout(() => {
+                    showMessage('<h1>Katchy Penguin</h1><p>Help Malando catch the fish!</p>', true, 'Play', startLevel1);
+                }, 2000);
+
+                setupEventListeners();
+                requestAnimationFrame(gameLoop);
+            }
+            
+            window.addEventListener('resize', () => {
+                 const gameRect = gameContainer.getBoundingClientRect();
+                 gameHeight = gameRect.height;
+            });
+
+            init();
+        });
+    </script>
+    
+    <!-- Service Worker Registration -->
+    <script>
+        if ('serviceWorker' in navigator) {
+            window.addEventListener('load', () => {
+                navigator.serviceWorker.register('/sw.js').then(registration => {
+                    console.log('ServiceWorker registration successful with scope: ', registration.scope);
+                }, err => {
+                    console.log('ServiceWorker registration failed: ', err);
+                });
+            });
+        }
+    </script>
+</body>
+</html>
+
